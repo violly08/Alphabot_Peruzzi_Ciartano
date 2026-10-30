@@ -1,44 +1,46 @@
-import time
+# server.py
+import socket
 from alphabot import AlphaBot
 
-# Parametri regolabili
-SPEED = 50          # velocità motori (0-100)
-MOVE_TIME = 0.5     # secondi per avanti/indietro
-TURN_TIME = 0.3     # secondi per le curve
+bot = AlphaBot(speed=50)
 
-robot = AlphaBot(speed=SPEED)
+COMANDI = {
+    "w": bot.forward,
+    "s": bot.backward,
+    "a": bot.left,
+    "d": bot.right,
+    "x": bot.stop,
+}
 
+HOST = "0.0.0.0"
+PORT = 5000
 
-def muovi(azione, durata):
-    azione()
-    time.sleep(durata)
-    robot.stop()
+srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind((HOST, PORT))
+srv.listen(1)
+print(f"In ascolto sulla porta {PORT}...")
 
-
-def main():
-    print("Comandi: w = avanti, s = indietro, a = sinistra, d = destra, q = esci")
-    try:
-        while True:
-            cmd = input("> ").strip().lower()
-
-            if cmd == "w":
-                muovi(robot.forward, MOVE_TIME)
-            elif cmd == "s":
-                muovi(robot.backward, MOVE_TIME)
-            elif cmd == "a":
-                muovi(robot.left, TURN_TIME)
-            elif cmd == "d":
-                muovi(robot.right, TURN_TIME)
-            elif cmd == "q":
-                break
-            else:
-                print("Comando non valido")
-    except KeyboardInterrupt:
-        pass
-    finally:
-        robot.cleanup()
-        print("Fine.")
-
-
-if __name__ == "__main__":
-    main()
+try:
+    while True:
+        conn, addr = srv.accept()
+        print("Connesso:", addr)
+        try:
+            while True:
+                data = conn.recv(64)
+                if not data:              # client disconnesso
+                    break
+                for ch in data.decode(errors="ignore"):
+                    if ch in COMANDI:
+                        COMANDI[ch]()
+        except ConnectionError:
+            pass
+        finally:
+            bot.stop()                    # sicurezza: ferma il robot
+            conn.close()
+            print("Disconnesso")
+except KeyboardInterrupt:
+    pass
+finally:
+    bot.cleanup()
+    srv.close()
