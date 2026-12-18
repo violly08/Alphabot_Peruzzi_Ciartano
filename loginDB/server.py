@@ -1,76 +1,57 @@
+import socket
+import json
 
-from flask import Flask, request, jsonify
-import sqlite3
-from werkzeug.security import generate_password_hash, check_password_hash
+SERVER_IP = "0.0.0.0"
+SERVER_PORT = 5000
 
-app = Flask(__name__)
+server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
-# Creazione database
-def crea_database():
-    conn = sqlite3.connect("utenti.db")
-    cursor = conn.cursor()
+server.bind((SERVER_IP, SERVER_PORT))
+server.listen(5)
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS utenti (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE,
-            password TEXT
-        )
-    """)
+print("Server AlphaBot in ascolto...")
 
-    conn.commit()
-    conn.close()
-
-# Registrazione utente
-@app.route("/registrazione", methods=["POST"])
-def registrazione():
-    dati = request.json
-
-    username = dati["username"]
-    password = generate_password_hash(dati["password"])
-
-    conn = sqlite3.connect("utenti.db")
-    cursor = conn.cursor()
+while True:
+    connessione, indirizzo = server.accept()
 
     try:
-        cursor.execute(
-            "INSERT INTO utenti (username, password) VALUES (?, ?)",
-            (username, password)
+        dati = connessione.recv(4096).decode("utf-8")
+        dati = json.loads(dati)
+
+        percorso = dati["percorso"]
+        username = dati["username"]
+        password = dati["password"]
+
+        if percorso == "/registrazione":
+            print("Richiesta di registrazione")
+            print("Username:", username)
+
+            risposta = {
+                "messaggio": "Registrazione ricevuta"
+            }
+
+        elif percorso == "/login":
+            print("Richiesta di login")
+            print("Username:", username)
+
+            risposta = {
+                "messaggio": "Login ricevuto"
+            }
+
+        else:
+            risposta = {
+                "errore": "Operazione non valida"
+            }
+
+        connessione.sendall(
+            json.dumps(risposta).encode("utf-8")
         )
-        conn.commit()
-        risposta = {"messaggio": "Registrazione riuscita"}
-        codice = 201
-    except sqlite3.IntegrityError:
-        risposta = {"errore": "Username già esistente"}
-        codice = 409
 
-    conn.close()
-    return jsonify(risposta), codice
+    except (ValueError, KeyError, json.JSONDecodeError):
+        connessione.sendall(
+            json.dumps({"errore": "Dati non validi"}).encode("utf-8")
+        )
 
-# Login
-@app.route("/login", methods=["POST"])
-def login():
-    dati = request.json
-
-    username = dati["username"]
-    password = dati["password"]
-
-    conn = sqlite3.connect("utenti.db")
-    cursor = conn.cursor()
-
-    cursor.execute(
-        "SELECT password FROM utenti WHERE username = ?",
-        (username,)
-    )
-
-    utente = cursor.fetchone()
-    conn.close()
-
-    if utente and check_password_hash(utente[0], password):
-        return jsonify({"messaggio": "Login effettuato con successo"})
-
-    return jsonify({"errore": "Credenziali errate"}), 401
-
-if __name__ == "__main__":
-    crea_database()
-    app.run(host="0.0.0.0", port=5000)
+    finally:
+        connessione.close()

@@ -1,9 +1,9 @@
-
 from gpiozero import DistanceSensor
-import requests
+import socket
 import time
 
-SERVER = "http://127.0.0.1:5000/sensore"
+SERVER_IP = "192.168.1.117"  # IP del dispositivo server
+SERVER_PORT = 5000
 
 # Collegamento sensore HC-SR04
 sensore = DistanceSensor(
@@ -13,20 +13,31 @@ sensore = DistanceSensor(
 )
 
 while True:
-    # Lettura distanza in metri
+    # Lettura distanza in centimetri
     distanza = sensore.distance * 100
 
     print("Distanza:", round(distanza, 2), "cm")
 
-    dati = {
-        "distanza": distanza
-    }
-
     try:
-        risposta = requests.post(SERVER, json=dati)
-        print("Server:", risposta.json())
+        # Creazione connessione socket TCP
+        client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-    except requests.exceptions.RequestException:
+        client.connect((SERVER_IP, SERVER_PORT))
+
+        # Invio distanza al server
+        messaggio = str(round(distanza, 2))
+        client.sendall(messaggio.encode("utf-8"))
+
+        # Ricezione risposta
+        risposta = client.recv(1024).decode("utf-8")
+        print("Server:", risposta)
+
+        client.close()
+
+    except ConnectionRefusedError:
         print("Server non raggiungibile")
+
+    except OSError as errore:
+        print("Errore socket:", errore)
 
     time.sleep(1)

@@ -1,26 +1,29 @@
+import socket
 
-from flask import Flask, request, jsonify
+SERVER_IP = "0.0.0.0"
+SERVER_PORT = 5000
 
-app = Flask(__name__)
+server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-@app.route("/sensore", methods=["POST"])
-def rilevamento():
+server.bind((SERVER_IP, SERVER_PORT))
+server.listen(5)
 
-    dati = request.json
-    distanza = dati["distanza"]
+print("Server AlphaBot in ascolto...")
 
-    if distanza < 20:
-        stato = "OSTACOLO RILEVATO"
-    else:
-        stato = "PERCORSO LIBERO"
+while True:
+    connessione, indirizzo = server.accept()
 
-    print("Distanza ricevuta:", distanza, "cm")
-    print("Stato:", stato)
+    try:
+        dati = connessione.recv(1024).decode("utf-8")
 
-    return jsonify({
-        "distanza": distanza,
-        "stato": stato
-    })
+        if dati:
+            distanza = float(dati)
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+            print("Distanza ricevuta:", distanza, "cm")
+
+            connessione.sendall(
+                "Distanza ricevuta correttamente".encode("utf-8")
+            )
+
+    finally:
+        connessione.close()
